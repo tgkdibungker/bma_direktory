@@ -71,7 +71,7 @@ function rows(m,list){
 }
 function extra(m){
  if(m==='M1')return panel('Pemeriksaan referensi','<p>Gunakan ID berawalan SIM. Kecocokan ID berarti tinjau duplikasi, bukan putuskan kelayakan tanpa verifikasi.</p>'+btn('Uji ID ganda','data-special="duplicate"'));
- if(m==='M2')return panel('Simulasi kanal dan bukti','<p>Contoh kalkulator tidak memakai nisab resmi. Fitrah BMG dipisahkan dari penerimaan daerah; bukti pajak tidak diterbitkan di demo.</p>'+btn('Buka kalkulator demo','data-special="calc"'));
+ if(m==='M2')return panel('Simulasi kanal dan bukti','<p>Coba estimasi penghasilan, emas simpanan, perdagangan, atau fitrah. Angka latihan tidak membuat tagihan. Fitrah BMG tetap dipisahkan dari penerimaan daerah.</p>'+btn('Buka kalkulator zakat','data-special="calc"','primary'));
  if(m==='M3')return panel('Ringkasan buku kas demo','<p>Setoran dengan selisih tetap terbuka. Pencocokan REK-301 juga memperbarui status SET-201 di modul Pengumpulan.</p>'+btn('Unduh CSV contoh','data-special="cash"'));
  if(m==='M4')return panel('Urutan keputusan','<p>Usulan Sekretariat → Pertimbangan DPS → Keputusan Badan. Pergeseran pagu dicatat sebagai usulan baru dalam simulasi, bukan mengubah keputusan lama.</p>'+btn('Lihat contoh pergeseran','data-special="budget"'));
  if(m==='M5')return panel('Pemisahan tugas','<p>Verifikasi dengan Sekretariat/BMG, tetapkan dengan Badan, lalu simulasikan pencairan dengan Bendahara. Bantuan ganda yang dicurigai ditelaah, tidak langsung ditolak.</p>'+btn('Simulasi jalur tunai dan darurat','data-special="distribution"'));
@@ -82,7 +82,7 @@ function extra(m){
  return '';
 }
 function publicView(){
- $('#main').innerHTML=title('M9 · AKSES PUBLIK','Portal publik simulasi','Angka agregat dan informasi layanan contoh, tanpa akses ke registri maupun transaksi internal.')+feedbackHtml()+panel('Layanan yang dapat dicoba','<div class="buttons"><a href="./index.html">Buka direktori kantor fiktif</a>'+btn('Laporan agregat','data-special="public"')+btn('Cek tiket contoh','data-special="ticket"')+'</div>')+extra('M9');
+ $('#main').innerHTML=title('M9 · AKSES PUBLIK','Portal publik simulasi','Angka agregat dan informasi layanan contoh, tanpa akses ke registri maupun transaksi internal.')+feedbackHtml()+panel('Layanan yang dapat dicoba','<div class="buttons"><a href="./index.html">Buka direktori kantor fiktif</a>'+btn('Kalkulator zakat','data-special="calc"','primary')+btn('Laporan agregat','data-special="public"')+btn('Cek tiket contoh','data-special="ticket"')+'</div>')+extra('M9');
 }
 function draw(focus=false){
  $('#nav').innerHTML=['home',...modules.map(m=>m[0])].map(id=>btn('<i aria-hidden="true">'+(id==='home'?'⌂':modules.find(m=>m[0]===id)[2])+'</i>'+safe(id==='home'?'Dasbor':titles[id])+(id==='home'?'':'<b>'+id+'</b>'),'data-go="'+id+'"'+(id===view?' aria-current="page"':''))).join('');
@@ -125,6 +125,45 @@ const exampleBodies={
  ticket:'<p><strong>DEMO-T02</strong> · '+pill('Terbuka (contoh)')+'</p><p>Ini tiket latihan; tidak ada aduan yang dikirim ke kantor layanan.</p>'
 };
 const specialTitles={duplicate:'Validasi ID simulasi',budget:'Contoh pergeseran pagu',distribution:'Penyaluran tunai dan darurat',contract:'Akad dan jadwal contoh',assets:'Pemeriksaan aset',kpi:'Definisi indikator',public:'Laporan publik simulasi',ticket:'Tiket latihan'};
+
+const calcModels={
+ income:{name:'Penghasilan bulanan',rule:'Nisab latihan Rp10.000.000 per bulan, kadar 2,5%.',fields:[['base','Gaji dan penghasilan rutin (Rp/bulan)',12000000],['other','Tambahan penghasilan (Rp/bulan)',0]]},
+ gold:{name:'Emas simpanan',rule:'Nisab latihan 90 gram, masa simpan satu tahun, kadar 2,5%.',fields:[['grams','Emas simpanan (gram)',100,0.01,100000],['price','Harga contoh per gram (Rp)',1500000,1,1000000000]]},
+ trade:{name:'Perdagangan',rule:'Nisab latihan Rp100.000.000, masa usaha satu tahun, kadar 2,5%.',fields:[['assets','Aset lancar usaha (Rp)',150000000],['debt','Utang usaha jangka pendek (Rp)',25000000]]},
+ fitrah:{name:'Fitrah',rule:'Takaran latihan 2,5 kg per orang atau nilai uang contoh Rp45.000 per orang. Bukan tarif wilayah atau tahun tertentu.',fields:[['people','Jumlah orang',4,1,1000,1]]}
+};
+function estimateZakat(type,read){
+ const m=calcModels[type];if(!m)return null;
+ const values={};
+ for(const [key,, ,step=1,max=1000000000000,min=0] of m.fields){
+  const raw=read(key),n=Number(raw);if(raw==null||raw===''||!Number.isFinite(n)||n<min||n>max||Math.abs(n/step-Math.round(n/step))>0.00001)return null;values[key]=n;
+ }
+ const v=values;
+ if(type==='fitrah')return {value:v.people*45000,summary:(v.people*2.5).toLocaleString('id-ID')+' kg beras atau nilai uang contoh.'};
+ if(type==='gold'&&v.price<=0)return null;
+ const base=type==='income'?v.base+v.other:type==='gold'?v.grams*v.price:Math.max(0,v.assets-v.debt);
+ const meets=type==='income'?base>=10000000:type==='gold'?v.grams>=90:base>=100000000;
+ const haul=(type!=='gold'&&type!=='trade')||read('haul')==='on';
+ return {value:meets&&haul?Math.round(base/40):0,summary:'Dasar hitung: '+money(Math.round(base))+'. '+(!haul?'Masa satu tahun dalam simulasi belum terpenuhi.':meets?'Mencapai nisab latihan; kadar 2,5%.':'Di bawah nisab latihan.')};
+}
+function openZakat(){
+ modal('Kalkulator zakat · simulasi','<p>Semua ambang, kadar dan angka awal di sini adalah contoh latihan. Tidak ada data yang disimpan, tagihan, atau pembayaran.</p><form id="demoCalc"><label>Jenis zakat<select class="field" id="calcType" name="type">'+Object.entries(calcModels).map(([key,m])=>'<option value="'+key+'">'+m.name+'</option>').join('')+'</select></label><p class="muted" id="calcRule"></p><div id="calcFields" class="grid two"></div><div class="buttons"><button class="primary" type="submit">Hitung estimasi</button><button type="button" id="calcExample">Isi ulang contoh</button></div><div class="feedback" id="demoCalcResult" role="status" aria-live="polite" hidden></div></form>');
+ const form=$('#demoCalc'),type=$('#calcType'),result=$('#demoCalcResult');
+ function clear(){result.textContent='';result.hidden=true}
+ function fill(){
+  const m=calcModels[type.value];$('#calcRule').textContent=m.rule;
+  $('#calcFields').innerHTML=m.fields.map(([key,label,initial,step=1,max=1000000000000,min=0])=>'<label>'+label+'<input class="field" name="'+key+'" type="number" inputmode="'+(step===1?'numeric':'decimal')+'" min="'+(key==='price'?1:min)+'" max="'+max+'" step="'+step+'" value="'+initial+'" aria-describedby="calcRule" required></label>').join('')+(['gold','trade'].includes(type.value)?'<label><input type="checkbox" name="haul" checked> Sudah satu tahun (contoh)</label>':'');
+  clear();
+ }
+ type.addEventListener('change',fill);form.addEventListener('input',clear);$('#calcExample').addEventListener('click',fill);
+ form.addEventListener('submit',e=>{
+  e.preventDefault();const d=new FormData(form),out=estimateZakat(type.value,k=>d.get(k));
+  result.textContent=out?'Estimasi simulasi: '+money(out.value)+'. '+out.summary+' Tidak ada tagihan yang dibuat.':'Periksa angka yang diisi.';
+  result.hidden=false;
+ });
+ fill();type.focus();
+}
+
 function special(a){
  if(a==='cash'){
   if(role!=='Bendahara')return;
@@ -134,10 +173,10 @@ function special(a){
  if(a==='audit'&&role==='Admin')return modal('Matriks peran dan jejak audit','<p>Akses ini simulasi, bukan pengamanan sistem produksi.</p>'+Object.entries(grants).map(([k,v])=>'<div class="line">'+safe(k)+': '+safe(v.join(', '))+'</div>').join('')+'<h3>Perubahan lokal</h3>'+auditHtml());
  if(a==='reset')return modal('Reset simulasi?','<p>Semua perubahan yang tersimpan di browser ini akan kembali ke data awal.</p>'+btn('Reset data latihan','data-special="confirmed-reset"','primary'));
  if(a==='confirmed-reset'){state=base();save();$('#dialog').close();feedback='Data latihan dikembalikan ke kondisi awal.';return draw()}
- if(a==='calc')return modal('Kalkulator latihan','<p>Angka ambang Rp10.000.000 dan kadar 2,5% sengaja dibuat untuk latihan. Bukan nasihat atau ketentuan resmi.</p><form id="demoCalc"><label>Penghasilan simulasi dalam rupiah <input class="field" name="income" type="number" min="0" max="1000000000000" value="12000000" required></label> <button class="primary">Hitung contoh</button><p id="demoCalcResult" role="status"></p></form>');
+ if(a==='calc')return openZakat();
  if(exampleBodies[a])return modal(specialTitles[a],exampleBodies[a]);
 }
-document.addEventListener('submit',e=>{if(e.target.id!=='demoCalc')return;e.preventDefault();const x=Number(new FormData(e.target).get('income'));if(!Number.isFinite(x)||x<0)return;$('#demoCalcResult').textContent=x<10000000?'Di bawah ambang latihan. Tidak ada tagihan yang dibuat.':'Hasil simulasi: '+money(Math.round(x*.025))+'. Tidak ada tagihan yang dibuat.'});
+
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.go)return go(d.go);
@@ -147,5 +186,5 @@ document.addEventListener('click',e=>{
  if(d.action){const done=apply(view,d.id,d.action);if(!done)return modal('Tindakan belum dapat dilakukan','<p>Periksa urutan tahapan dan peran yang melakukan tindakan. Tidak ada data yang berubah.</p>');$('#dialog').close();feedback='Simulasi disimpan: '+d.id+' · '+d.action+'.';draw(true)}
 });
 $('#role').onchange=e=>{role=e.target.value;query=kind=region='';if(role==='Publik')view='M9';feedback='Peran simulasi: '+role+'.';draw()};
-$('#mobilenav').onchange=e=>go(e.target.value);draw();
+$('#mobilenav').onchange=e=>go(e.target.value);draw();if(location.hash==='#kalkulator'){go('M2');openZakat()}
 })([["M1","Registri","◎","Satu registri per entitas. Periksa kecocokan sebelum menggabungkan data.","Sekretariat, BMG, BMK, UPZ","Muzaki · Munfik · Mustahik · UPZ · Nazir",["Muzaki","Munfik","Mustahik","UPZ","Nazir"],[["REG-101","Muzaki Contoh A","Muzaki","Kota Contoh","ID SIM-MZ01 · UPZ Simulasi","","Terverifikasi"],["REG-102","Mustahik Contoh B","Mustahik","Gampong Contoh","ID SIM-MS02 · Senif miskin · cek riwayat","","Perlu verifikasi"],["REG-103","UPZ Simulasi","UPZ","Provinsi Contoh","Setoran bulanan · satu unit per ID","","Terverifikasi"],["REG-104","Nazir Contoh D","Nazir","Kabupaten Contoh","Dokumen pengelola belum lengkap","","Perlu verifikasi"],["REG-105","Munfik Contoh E","Munfik","Kota Contoh","ID SIM-MF05 · infak sukarela","","Terverifikasi"]],["Validasi ID simulasi","Tinjau kecocokan","Lihat riwayat bantuan"]],["M2","Pengumpulan","↓","Kelompokkan penerimaan sesuai jenis dana dan wilayah, lalu teruskan ke rekonsiliasi.","UPZ, bendahara dan portal muzaki","Kanal mandiri · UPZ · Loket",["Zakat","Infak","Fitrah"],[["SET-201","Setoran UPZ Desember","Zakat","Provinsi Contoh","Payroll · arah rekening provinsi",12500000,"Menunggu cocok"],["SET-202","Tagihan rekanan contoh","Infak","Kota Contoh","Tagihan simulasi · belum dibayar",750000,"Tagihan"],["SET-203","Penerimaan loket fiktif","Zakat","Kabupaten Contoh","Loket · arah rekening BMK",2000000,"Menunggu cocok"],["SET-204","Fitrah Gampong Contoh","Fitrah","Gampong Contoh","Pencatatan BMG · di luar penerimaan daerah","30 paket","Dicatat BMG"],["SET-205","Setoran mandiri contoh","Infak","Provinsi Contoh","Contoh transfer yang telah cocok",1200000,"Terverifikasi"]],["Kalkulator demo","Catat penerimaan","Lihat bukti simulasi"]],["M3","Rekonsiliasi & Pembukuan","⇄","Cocokkan catatan masuk dengan mutasi dan pisahkan buku per jenis dana.","Bendahara dan keuangan Aceh","Mutasi bank · Selisih · Kas",["Zakat","Infak"],[["REK-301","Setoran UPZ Desember","Zakat","Provinsi Contoh","SET-201 · nilai mutasi sama",12500000,"Siap dicocokkan"],["REK-302","Penerimaan loket fiktif","Zakat","Kabupaten Contoh","SET-203 · mutasi contoh Rp1.900.000",2000000,"Selisih"],["REK-303","Setoran mandiri contoh","Infak","Provinsi Contoh","SET-205 · jurnal simulasi selesai",1200000,"Terverifikasi"]],["Cocokkan mutasi","Tinjau selisih","Ekspor kas demo"]],["M4","Perencanaan & Anggaran","▣","Mulai dari usulan program, telaah syariah dan keputusan sebelum pagu berlaku.","Sekretariat, DPS dan Badan","Katalog · Pagu · Keputusan · Pergeseran",["Zakat","Infak"],[["PLN-401","Modal Usaha Contoh","Zakat","Kota Contoh","Sasaran: senif miskin · jadwal triwulan",125000000,"Usulan"],["PLN-402","Rumah Layak Contoh","Infak","Kabupaten Contoh","Pembangunan bertahap · catat bukti tiap tahap",90000000,"Telaah DPS"],["PLN-403","Tanggap Darurat Contoh","Infak","Provinsi Contoh","Jalur dan ketentuan simulasi · pagu disetujui",50000000,"Disetujui"]],["Ajukan telaah DPS","Beri pertimbangan","Tetapkan pagu"]],["M5","Pendistribusian","→","Cek riwayat, verifikasi lapangan, tetapkan, salurkan, dan simpan bukti.","BMG, Sekretariat, Badan dan bendahara","Pengajuan → Verifikasi → Penetapan → Salur → Bukti",["Zakat","Infak"],[["SAL-501","Permohonan Modal Contoh A","Zakat","Kota Contoh","SIM-MS02 · senif miskin · transfer simulasi",3500000,"Diajukan"],["SAL-502","Permohonan Rumah Contoh B","Infak","Kabupaten Contoh","Verifikasi lapangan selesai · keputusan belum dibuat",18000000,"Terverifikasi"],["SAL-503","Bantuan Darurat Contoh C","Infak","Gampong Contoh","Riwayat bantuan mirip · jangan tolak otomatis",1000000,"Perlu telaah"],["SAL-504","Beasiswa Contoh D","Zakat","Kota Contoh","Penerima fiktif · simulasi transfer",1500000,"Ditetapkan"]],["Verifikasi berkas","Tetapkan penerima","Simulasikan penyaluran","Catat bukti"]],["M6","Dana Bergulir & Investasi","↻","Pantau akad, angsuran, tunggakan, bagi hasil, dan usulan penghapusan.","Sekretariat, lembaga keuangan dan Badan","Akad · Angsuran · Pemantauan investasi",["Dana bergulir","Investasi","Penyertaan"],[["DBI-601","Akad Usaha Contoh","Dana bergulir","Kota Contoh","Angsuran ke-3 simulasi · jadwal bulanan",500000,"Jatuh tempo"],["DBI-602","Akad Kelompok Contoh","Dana bergulir","Kabupaten Contoh","Pemeriksaan diperlukan sebelum usulan penghapusan",350000,"Tunggakan"],["DBI-603","Investasi Syariah Contoh","Investasi","Provinsi Contoh","Akta dan persetujuan simulasi · bagi hasil diverifikasi",25000000,"Aktif"],["DBI-604","Penyertaan Contoh","Penyertaan","Provinsi Contoh","Perjanjian dan jaminan contoh belum disetujui",15000000,"Usulan"]],["Catat angsuran","Usulkan telaah tunggakan","Catat bagi hasil"]],["M7","Wakaf & HKL","◇","Kelola aset dan asal bukti. Entri registri, akta, dan sertifikat tidak sama.","Sekretariat, BMK, BMG dan nazir","Register · Dokumen · Nazir · Sertifikasi",["Wakaf","HKL"],[["AST-701","Tanah Wakaf Contoh","Wakaf","Gampong Contoh","Nazir Contoh D · akta belum diperiksa","450 m²","Dokumen belum lengkap"],["AST-702","Kebun Wakaf Contoh","Wakaf","Kabupaten Contoh","Akta diverifikasi · sertifikat belum dicatat","1.200 m²","Akta terverifikasi"],["AST-703","Aset Tanpa Pemilik Contoh","HKL","Kota Contoh","Belum ada dasar pemanfaatan; tidak boleh dialihkan","1 objek","Menunggu penetapan"],["AST-704","Titipan Uqubat Contoh","HKL","Kabupaten Contoh","Simulasi aset · putusan final belum dicatat","1 berkas","Menunggu penetapan"]],["Telaah dokumen","Catat sertifikasi contoh","Lihat riwayat aset"]],["M8","Monitoring & Evaluasi","◫","Pantau transaksi, kunjungan dan aduan, dari data awal hingga rekomendasi.","Tim Monev, Badan dan DPS","Kunjungan · Tindak lanjut · Indikator",["Kunjungan","Temuan","Evaluasi"],[["MEV-801","Kunjungan Usaha Contoh","Kunjungan","Kota Contoh","Data awal 8 dari 10 kelompok · bandingkan periode setara","6/10 berpasangan","Terjadwal"],["MEV-802","Selisih Rekonsiliasi Demo","Temuan","Kabupaten Contoh","REK-302 · penanggung jawab: Bendahara A","Rp100.000","Terbuka"],["MEV-803","Evaluasi Usaha Contoh","Evaluasi","Provinsi Contoh","4 dari 6 kelompok terukur membaik; 4 dari 10 belum berpasangan","4/6 terukur","Siap dievaluasi"]],["Catat kunjungan","Tetapkan tindak lanjut","Masukkan ke rencana"]],["M9","Portal Publik & Admin","⚙","Pisahkan laporan agregat, aduan, konfigurasi peran, dan jejak audit.","Publik dan admin","Laporan · Aduan · Peran · Audit",["Laporan","Aduan","Peran","Audit"],[["ADM-901","Ringkasan Dana Simulasi","Laporan","Provinsi Contoh","Agregat tanpa data pribadi · bukan laporan resmi","2026 (contoh)","Draf"],["ADM-902","Aduan Status Bantuan","Aduan","Kota Contoh","Tiket fiktif · tidak dikirim ke sistem resmi","DEMO-T02","Terbuka"],["ADM-903","Matriks Akses Demo","Peran","Provinsi Contoh","Peran dan wilayah dicontohkan; bukan autentikasi sungguhan","5 peran","Aktif"],["ADM-904","Jejak Audit Lokal","Audit","Provinsi Contoh","Waktu · peran · sebelum dan sesudah perubahan","Lokal","Aktif"]],["Lihat laporan agregat","Tanggapi aduan contoh","Lihat jejak audit"]]]);</script></body></html>
